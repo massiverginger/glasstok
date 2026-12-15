@@ -6,6 +6,69 @@ on:
 
 jobs:
   build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Neuestes Xcode 26 waehlen
+        run: |
+          X=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
+          echo "Nehme $X"
+          sudo xcode-select -s "$X"
+          xcodebuild -version
+
+      - name: App-Icon erzeugen
+        run: |
+          python3 -m pip install --quiet pillow --break-system-packages || python3 -m pip install --quiet --user pillow
+          python3 - <<'PY'
+          from PIL import Image, ImageDraw, ImageFilter
+          S = 1024
+          im = Image.new('RGB', (S, S), (8, 8, 12))
+          g = Image.new('RGBA', (S, S), (0, 0, 0, 0)); d = ImageDraw.Draw(g)
+          d.ellipse((60, 170, 680, 800), fill=(37, 244, 238, 170))
+          d.ellipse((340, 230, 960, 850), fill=(254, 44, 85, 170))
+          g = g.filter(ImageFilter.GaussianBlur(120)); im.paste(g, (0, 0), g)
+          d = ImageDraw.Draw(im)
+          d.rounded_rectangle((216, 216, 808, 808), radius=170, outline=(255, 255, 255), width=16)
+          d.polygon([(444, 376), (444, 648), (672, 512)], fill=(255, 255, 255))
+          im.save('GlassTok/Assets.xcassets/AppIcon.appiconset/icon.png')
+          PY
+
+      - name: Projekt erzeugen
+        run: |
+          brew install xcodegen
+          xcodegen generate
+
+      - name: App bauen (unsigniert)
+        run: |
+          xcodebuild \
+            -project GlassTok.xcodeproj \
+            -scheme GlassTok \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: IPA packen
+        run: |
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/GlassTok.app Payload/
+          zip -qry GlassTok.ipa Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: GlassTok-ipa
+          path: GlassTok.ipa
+name: Build IPA
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
     runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
